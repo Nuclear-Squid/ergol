@@ -58,7 +58,10 @@ window.addEventListener('DOMContentLoaded', () => {
   const gStatus   = document.querySelector('.status');
   const gQuacks   = document.querySelector('.quacks');
   const gLesson   = document.querySelector('#lesson');
+  const gHidInput = document.querySelector("input");
   const gInput    = document;
+
+  const isChrome = /chrom/i.test(navigator.userAgent);
 
   let gKeyLayout = undefined;
   let gDictionary = {
@@ -71,7 +74,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let gLessonCurrent   = undefined;
   let gLessonStartTime = undefined;
   let gLessonLevel     = undefined;
-  let gQuackCount      = undefined
+  let gQuackCount      = undefined;
   let gPendingError    = false;
 
   // fetch a kalamine corpus: symbols, bigrams, trigrams
@@ -249,7 +252,6 @@ window.addEventListener('DOMContentLoaded', () => {
     } else {
       setTimeout(showLesson, 500);
     }
-
   };
 
   const lessQuacks = () => {
@@ -330,23 +332,18 @@ window.addEventListener('DOMContentLoaded', () => {
   const pressedKeys = {};
 
   // highlight keyboard keys and emulate the selected layout
-  gInput.onkeydown = event => {
-    let value = undefined;
-    if (gEmulate.value === 'emulated') {
-      pressedKeys[event.code] = true;
-      value = gKeyboard.keyDown(event);
-    } else if (event.key.length === 1 && event.key !== '\x00') {
-      // The pressed key corresponds to a letter or symbol
-      // (the dead key makes '\x00' on Chrome)
-      value = event.key;
+  gInput.onkeydown = (event) => {
+    if (gEmulate.value !== "emulated") {
+      // non-emulated is handled by input event watcher
+      return true;
     }
-
+    pressedKeys[event.code] = true;
+    let value = gKeyboard.keyDown(event);
     if (value) {
       goNextChar(value);
-    } else {
-      return true; // don't intercept special keys or key shortcuts
+      return false; // intercept values for emulated keyboard
     }
-    return false; // event has been consumed, stop propagation
+    return true;
   };
 
   gInput.addEventListener('keyup', event => {
@@ -371,18 +368,38 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   /**
-   * When pressing a "real" dead key + key sequence, Firefox and Chrome will
-   * add the composed character directly to the text input (and nicely trigger
-   * an `insertCompositionText` or `insertText` input event, respectively).
-   * Not sure wether this is a bug or not -- but this is not the behavior we
-   * want for a keyboard layout emulation. The code below works around that.
+   * Dead keys will fire an `insertCompositionText` that we can ignore,
+   * then insert the properly built dead key + key letter with an `insertText` event.
+   * Which allows us to get the proper key, which Keyboard events don't allow.
+   * normal letter also trigger an `insertText`.
+   * Caveat for Chrome: it finishes the dead key + key combination by an `insertCompositionText`
+   * instead of an `insertText`, so we have to work around that.
    */
-  gInput.addEventListener('input', event => {
-    if (
-      event.inputType === 'insertCompositionText' ||
-      event.inputType === 'insertText'
-    ) {
-      event.target.value = event.target.value.slice(0, -event.data.length);
+  gHidInput.oninput = (event) => {
+    // this is only for native behaviour, not emulated
+    if (gEmulate.value === "emulated") {
+      event.target.value = "";
+      return true;
     }
-  });
+
+    let value = event.target.value;
+    // if dead-key in non-chrome, or maybe dead-key in chrome with a known dead-key value, let it live to build the complete letter
+    if (
+      event.inputType === "insertCompositionText" &&
+      (!isChrome || /[¨^'`]/.test(event.target.value))
+    ) {
+      return true;
+    }
+
+    if (value.length === 1) {
+      goNextChar(value);
+      event.target.value = "";
+    }
+    return false; // event has been consumed, stop propagation
+  };
+
+  // maintain the "hidden" input on focus so the oninput above can function
+  gHidInput.onblur = (event) => {
+    event.target.focus();
+  };
 });
