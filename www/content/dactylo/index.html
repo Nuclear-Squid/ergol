@@ -38,6 +38,12 @@ footer = """
     font-size: 2em;
   }
 
+  input {
+    opacity: 0;
+    height: 0;
+    z-index: -1;
+  }
+
   #lesson {
     text-align: left;
     font-family: monospace;
@@ -121,7 +127,7 @@ footer = """
 <p id="lesson"></p>
 
 <div class="keyboard">
-  <input hidden spellcheck="false" />
+  <input maxlength=1 spellcheck="false" autofocus />
   <x-keyboard></x-keyboard>
   <p style="text-align: right;">
     <span style="float: left;">
